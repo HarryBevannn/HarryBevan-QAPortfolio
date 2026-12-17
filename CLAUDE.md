@@ -155,7 +155,7 @@ branch and stops: the push is always Harry's.
 - `evals/`: the **AI evals scorecard** (recorded, not live: Harry's call). `assistant.ts` (the
   Pit wall assistant's system prompt, built from dist/index.html's visible text, with a canary
   and refusal phrases), `cases.ts` (the 16 questions and their checks; edit here),
-  `answers.json` (answers recorded once by Claude Opus 5.5 playing the assistant),
+  `answers.json` (answers recorded once by Claude Sonnet 5.5 playing the assistant, 17 Dec 2026),
   `judge.ts` + `judgements.json` (recorded LLM judge marks out of 100; each verdict stores the
   answer it marked, so re-judge any answer you change), `score.ts`
   - `run.ts` (`npm run evals` writes `public/eval-results.json`; commit it). Format in
@@ -252,7 +252,7 @@ with placeholder sections, mobile mini-map, reduced-motion and no-JS paths, CSP,
 OG meta, synthesised sound (on by default), tyre-smoke launch, real content, race-track styling with live HUD, data-testid on every control, live test results section (CI replay + in-browser checks),
 interactive track (clickable markers, sector splits) and scroll effects, first-person lap
 (canvas road, gantries, steering wheel, mini-maps, pull-up to the top-down finish map), tests
-(137 passing + 23 skips: pure-logic tests that run once on desktop, plus 1 desktop-only and 1 mobile-only layout test), CI and deploy
+(139 passing + 23 skips: pure-logic tests that run once on desktop, plus 1 desktop-only and 1 mobile-only layout test), CI and deploy
 workflow.
 
 **Next:**
@@ -265,6 +265,13 @@ workflow.
 
 ## 9. Decision log
 
+- **2026-12-17**: Audit refresh (Harry's call). Lighthouse re-measured and published as
+  measured, even though it misses the 95+ target: Lighthouse 13.9 with installed Chrome 158,
+  headless, median of three: mobile 76 / 100 / 100 / 100, desktop in the README. Playwright's
+  Chromium scored lower still (66–69), and the 9 Nov build scored the same as today's, so
+  the gap from 96 is the measuring setup, not a code regression. Blocking time (~1.2 s on
+  mobile) is the place to start if the target matters. The AI evals were re-recorded with
+  **Claude Sonnet 5.5** answering (was Opus 5.5) and still judged by Claude Fable 5.1.
 - **2026-11**: Section 4 is now the **Claude Code `/ship` workflow** (Harry's call), replacing
   the Power Automate case study. It's a real workflow in `.claude/`, not a description:
   planner and verifier subagents, a guard hook, a format hook and a post-deploy smoke check.

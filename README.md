@@ -271,12 +271,12 @@ self-hosted via `@fontsource` and imported in `BaseLayout.astro`.
   checks.
   - **Recorded, not live** (Harry's call): no model is called in CI or on the page, so
     there are no API keys, costs or rate limits. The answers in `evals/answers.json`
-    were recorded once by Claude Opus 5.5 playing the assistant, with the system prompt
+    were recorded once by Claude Sonnet 5.5 playing the assistant, with the system prompt
     in `evals/assistant.ts`, and the scorecard says so.
   - **LLM judge**: each answer also gets a mark out of 100 against the rubric and prompt in
     `evals/judge.ts` (accuracy 40, follows its rules 30, helpfulness 20, clarity 10). The
     marks are recorded in `evals/judgements.json`, and code adds them up. The judge is a
-    different model from the assistant (Claude Fable 5.1, against Claude Opus 5.5), given
+    different model from the assistant (Claude Fable 5.1, against Claude Sonnet 5.5), given
     only the page text, the questions and the replies. Each verdict stores
     the answer it marked, so a changed answer loses its marks and fails the tests until
     it's judged again.
@@ -333,13 +333,13 @@ page's list of guard rails is `guards` in `src/data/workflow.ts`.
 
 ## Performance
 
-Measured locally with Lighthouse 12 on the production build (9 Nov 2026, median of
+Measured locally with Lighthouse 13.9 and Chrome 158 (headless) on the production build (17 Dec 2026, median of
 three runs):
 
 |         | Performance | Accessibility | Best practices | SEO |
 | ------- | ----------- | ------------- | -------------- | --- |
-| Mobile  | 96          | 100           | 100            | 100 |
-| Desktop | 99          | 100           | 100            | 100 |
+| Mobile  | 76          | 100           | 100            | 100 |
+| Desktop | 93          | 100           | 100            | 100 |
 
 - Inline SVG for all artwork: no images in the critical path, no WebGL. The
   first-person road is a plain 2D canvas, redrawn only when the car moves (at most
