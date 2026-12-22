@@ -103,6 +103,12 @@ branch and stops: the push is always Harry's.
   phone number)
 - `src/data/lap.ts`: **portfolio sections and case studies** (content, order, track waypoints).
   **Case studies are this site and demos only: no employer or client work** (Harry's call)
+- `src/data/pitStops.ts`: the **Pit stop log** in Telemetry (real bugs the suite caught,
+  fixed and open). Each card's `test` must name a real Playwright test (file + exact title;
+  `tests/test-run.spec.ts` checks it), a fixed card must have one, and every engine needs a
+  card. Rendered by `src/components/PitStopLog.astro`; live status (`src/lib/pitStops.ts`)
+  and the filter in `src/scripts/pitStops.ts`, started from `testRun.ts`. Add a card when the
+  suite catches a real bug; move an open one to fixed with its guarding test
 - `src/data/testDesign.ts`: the test-design demo (user story, acceptance criteria, analysis, 14
   test cases, coverage). Each case's `automatedBy` must name a real Playwright test:
   `tests/test-design.spec.ts` checks it
@@ -297,6 +303,12 @@ workflow.
 6. (Custom domain: done, harrybevan.uk)
 
 ## 9. Decision log
+
+- **2026-12-22**: **Pit stop log** added to Telemetry (Harry's pick, something new for
+  visitors to read and click): 4 fixed and 3 open bugs from adding Firefox and WebKit, each
+  with the test that guards or tracks it and its live status. Harry's calls: show open bugs
+  too, say "caught by the WebKit project" (not Safari: no real Safari was used), keep the
+  Chromium filter, keep the name.
 
 - **2026-12-22**: Firefox and WebKit added (Harry's call, the first change shipped with
   `/ship`). Five projects: desktop + mobile Chromium, desktop Firefox, desktop + mobile WebKit.

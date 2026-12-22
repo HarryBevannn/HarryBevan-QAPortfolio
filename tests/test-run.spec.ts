@@ -1,7 +1,9 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import config from '../playwright.config';
-import { skipSummary, type TestResultsSummary } from '../src/lib/testResults';
+import { skipSummary, type TestResult, type TestResultsSummary } from '../src/lib/testResults';
+import { ENGINES, pitStops } from '../src/data/pitStops';
+import { runsOf, statusOf } from '../src/lib/pitStops';
 import type { TestCase } from '@playwright/test/reporter';
 import { expectStage, notRunOnceProject, skipIntro } from './helpers';
 import { toResult } from './support/results-reporter';
@@ -330,6 +332,119 @@ test.describe('Telemetry: live test results', () => {
     await expect(failed).toBeHidden();
     await expect(page.getByTestId('test-shots-desktop-chromium-404-page')).toBeFocused();
   });
+  // A run in which the pit stops' tests did different things, so each status shows.
+  const [webAudio, slowFrames, dialogFocus] = pitStops.filter((p) => p.state === 'fixed');
+  const run = (stop: (typeof pitStops)[number], project: string, status: TestResult['status']) => ({
+    file: stop.test!.file,
+    suite: ['Suite'],
+    title: stop.test!.title,
+    project,
+    status,
+    durationMs: status === 'skipped' ? 0 : 1_000,
+    ...(status === 'skipped' ? { skipReason: 'Not on this project.' } : {}),
+  });
+  const pitRun: TestResultsSummary = {
+    ...fixture,
+    tests: [
+      ...fixture.tests,
+      run(webAudio!, 'desktop-chromium', 'passed'),
+      run(webAudio!, 'desktop-firefox', 'flaky'),
+      run(webAudio!, 'desktop-webkit', 'skipped'),
+      run(slowFrames!, 'desktop-chromium', 'failed'),
+      run(slowFrames!, 'desktop-firefox', 'passed'),
+      run(dialogFocus!, 'desktop-chromium', 'skipped'),
+    ],
+  };
+  const card = (page: Page, id: string) => page.locator(`[data-pit-stop="${id}"]`);
+
+  test('each pit stop shows its guarding test’s status from this deploy', async ({ page }) => {
+    await page.route('**/test-results.json', (route) => route.fulfill({ json: pitRun }));
+    await driveToTelemetry(page);
+    const status = (id: string) => card(page, id).locator('[data-pit-stop-status]');
+    await expect(status(webAudio!.id)).toHaveText(
+      'Passed on 2 projects in this deploy, skipped on 1.',
+    );
+    await expect(status(webAudio!.id)).toHaveAttribute('data-status', 'passed');
+    await expect(status(slowFrames!.id)).toHaveText('Failed on 1 project in this deploy.');
+    await expect(status(slowFrames!.id)).toHaveAttribute('data-status', 'failed');
+    await expect(status(dialogFocus!.id)).toHaveAttribute('data-status', 'skipped');
+    // A test that isn't in the run says so, and has no runs to show.
+    const absent = pitStops.find(
+      (p) => p.test && ![webAudio, slowFrames, dialogFocus].includes(p),
+    )!;
+    await expect(status(absent.id)).toHaveText('Not in this deploy’s test run.');
+    await expect(page.getByTestId(`pit-stop-runs-${absent.id}`)).toBeDisabled();
+  });
+
+  test('without results, the pit stops say so', async ({ page }) => {
+    await page.route('**/test-results.json', (route) => route.fulfill({ status: 404 }));
+    await driveToTelemetry(page);
+    const first = card(page, webAudio!.id);
+    await expect(first.locator('[data-pit-stop-status]')).toHaveText(
+      'No test results in this build.',
+    );
+    await expect(page.getByTestId(`pit-stop-runs-${webAudio!.id}`)).toBeDisabled();
+  });
+
+  test('a pit stop’s test opens its runs in the results box', async ({ page }) => {
+    await page.route('**/test-results.json', (route) => route.fulfill({ json: pitRun }));
+    await driveToTelemetry(page);
+    const show = page.getByTestId(`pit-stop-runs-${webAudio!.id}`);
+    await expect(show).toHaveAccessibleName(`Show its runs for “${webAudio!.test!.title}”`);
+    await page.getByTestId('test-run-view-passed').click();
+    await show.click();
+    const output = page.getByTestId('test-console');
+    await expect(output).toContainText(`# runs of “${webAudio!.test!.title}”`);
+    await expect(output.locator('[data-status]')).toHaveCount(3);
+    await expect(output.locator('[data-status="skipped"]')).toContainText('desktop-webkit');
+    await expect(output).toBeFocused();
+    await expect(output).toBeInViewport({ ratio: 1 });
+    await expect(page.locator('[data-announcer]')).toContainText(
+      `Showing 3 runs of “${webAudio!.test!.title}”.`,
+    );
+    // The outcome lists are no longer the one on show.
+    await expect(page.getByTestId('test-run-view-passed')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test('pit stop filters show one browser’s incidents and say so', async ({ page }) => {
+    await driveToTelemetry(page);
+    const cards = page.locator('[data-pit-stop]');
+    const visible = page.locator('[data-pit-stop]:not([hidden])');
+    await expect(cards).toHaveCount(pitStops.length);
+    const all = page.getByTestId('pit-stop-filter-all');
+    await expect(all).toHaveAttribute('aria-pressed', 'true');
+
+    const webkit = page.getByTestId('pit-stop-filter-webkit');
+    await webkit.click();
+    const caughtByWebKit = pitStops.filter((p) => p.caughtBy.includes('webkit'));
+    await expect(webkit).toHaveAttribute('aria-pressed', 'true');
+    await expect(all).toHaveAttribute('aria-pressed', 'false');
+    await expect(visible).toHaveCount(caughtByWebKit.length);
+    for (const p of caughtByWebKit) await expect(card(page, p.id)).toBeVisible();
+    await expect(page.locator('[data-announcer]')).toContainText(
+      `Showing ${caughtByWebKit.length} pit stops caught by WebKit.`,
+    );
+
+    // By keyboard too.
+    const firefox = page.getByTestId('pit-stop-filter-firefox');
+    await firefox.focus();
+    await page.keyboard.press('Enter');
+    await expect(firefox).toHaveAttribute('aria-pressed', 'true');
+    await expect(visible).toHaveCount(
+      pitStops.filter((p) => p.caughtBy.includes('firefox')).length,
+    );
+    await page.keyboard.press('Tab');
+    await expect(webkit).toBeFocused();
+    await page.keyboard.press('Space');
+    await expect(webkit).toHaveAttribute('aria-pressed', 'true');
+    await expect(visible).toHaveCount(caughtByWebKit.length);
+
+    await all.click();
+    await expect(visible).toHaveCount(pitStops.length);
+    await expect(page.locator('[data-announcer]')).toContainText(
+      `Showing all ${pitStops.length} pit stops.`,
+    );
+  });
 });
 
 test.describe('Break it', () => {
@@ -397,6 +512,23 @@ test.describe('Telemetry without JavaScript', () => {
     await expect(page.getByTestId('test-run-replay')).toBeHidden();
   });
 
+  test('the pit stop log reads as plain cards', async ({ page }) => {
+    await page.goto('/#telemetry');
+    const log = page.locator('[data-pit-log]');
+    await expect(log.getByRole('heading', { level: 3, name: 'Pit stop log' })).toBeVisible();
+    await expect(log.getByRole('heading', { level: 4 })).toHaveCount(pitStops.length);
+    for (const p of pitStops) {
+      const item = log.locator(`[data-pit-stop="${p.id}"]`);
+      await expect(item).toBeVisible();
+      await expect(item).toContainText(p.symptom);
+      await expect(item).toContainText(p.state === 'fixed' ? 'Fixed' : 'Open');
+      if (p.test) await expect(item).toContainText(p.test.title);
+    }
+    // The filter and live status need JavaScript, so they aren't shown.
+    await expect(page.getByTestId('pit-stop-filter-all')).toBeHidden();
+    await expect(log.locator('[data-pit-stop-status]').first()).toBeHidden();
+  });
+
   test('names every browser the suite runs in', async ({ page }) => {
     await page.goto('/#telemetry');
     await expect(page.locator('[data-test-run-meta]')).toHaveText(
@@ -442,5 +574,59 @@ test.describe('Browser coverage', () => {
     for (const text of [pkg, wf]) {
       expect(text).toContain('--project=desktop-chromium --project=mobile-chromium');
     }
+  });
+});
+
+test.describe('Pit stop log', () => {
+  test.skip(notRunOnceProject, 'Pure data: runs once, on desktop Chromium.');
+
+  test('every pit stop names a real Playwright test that guards it', () => {
+    const ids = pitStops.map((p) => p.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    const engines = ENGINES.map((e) => e.key);
+    for (const p of pitStops) {
+      expect(p.id).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
+      expect(p.caughtBy.length).toBeGreaterThan(0);
+      for (const e of p.caughtBy) expect(engines).toContain(e);
+      // A fixed bug is only fixed if a test now stands guard.
+      if (p.state === 'fixed') expect(p.test, p.id).toBeDefined();
+      if (!p.test) continue;
+      const spec = readFileSync(new URL(p.test.file, import.meta.url), 'utf8');
+      const title = p.test.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      expect(spec, `${p.id}: ${p.test.title}`).toMatch(new RegExp(`test\\(\\s*'${title}'`));
+    }
+    // Every engine caught something, so no filter is ever empty.
+    for (const e of engines)
+      expect(
+        pitStops.some((p) => p.caughtBy.includes(e)),
+        e,
+      ).toBe(true);
+  });
+
+  test('a pit stop’s status sums up its runs across projects', () => {
+    const stop = pitStops[0]!.test!;
+    const at = (project: string, status: TestResult['status']): TestResult => ({
+      file: stop.file,
+      suite: [],
+      title: stop.title,
+      project,
+      status,
+      durationMs: 1,
+    });
+    const other = { ...at('desktop-chromium', 'failed'), title: 'another test' };
+    expect(runsOf([at('a', 'passed'), other], stop)).toHaveLength(1);
+    expect(statusOf([])).toEqual({ status: 'missing', text: 'Not in this deploy’s test run.' });
+    expect(statusOf([at('a', 'passed'), at('b', 'flaky')]).text).toBe(
+      'Passed on 2 projects in this deploy.',
+    );
+    // Any failure wins over passes and skips.
+    expect(statusOf([at('a', 'passed'), at('b', 'failed'), at('c', 'skipped')])).toEqual({
+      status: 'failed',
+      text: 'Failed on 1 project in this deploy, skipped on 1.',
+    });
+    expect(statusOf([at('a', 'skipped'), at('b', 'skipped')])).toEqual({
+      status: 'skipped',
+      text: 'Skipped on all 2 projects in this deploy.',
+    });
   });
 });

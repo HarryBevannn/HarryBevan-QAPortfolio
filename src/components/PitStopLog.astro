@@ -1,0 +1,278 @@
+---
+/**
+ * PitStopLog: real bugs this site's own test suite caught (src/data/pitStops.ts),
+ * inside the Telemetry panel. Plain cards without JavaScript; with it, a filter
+ * by the browser engine that caught each bug, and each card's test shows its
+ * live status in this deploy and can list its runs in the results box
+ * (src/scripts/pitStops.ts, started by testRun.ts).
+ */
+import { ENGINES, pitStops } from '../data/pitStops';
+
+const label = (key: string) => ENGINES.find((e) => e.key === key)?.label ?? key;
+const fixed = pitStops.filter((p) => p.state === 'fixed').length;
+const open = pitStops.length - fixed;
+const intro = `Real bugs this suite caught in this site, and the test that now stands guard: ${fixed} fixed, ${open} still open. Caught by Playwright’s Chromium, Firefox and WebKit (Safari’s engine) projects.`;
+---
+
+<section class="pit-log" aria-labelledby="pit-log-title" data-pit-log>
+  <h3 id="pit-log-title" class="pit-log__title">
+    Pit stop log
+  </h3>
+  <p class="pit-log__intro">{intro}</p>
+
+  <div class="pit-log__filters js-only" role="group" aria-label="Show bugs caught by">
+    <button
+      type="button"
+      class="pit-log__filter"
+      data-pit-filter="all"
+      data-testid="pit-stop-filter-all"
+      aria-pressed="true"
+    >
+      All
+    </button>
+    {ENGINES.map((e) => (
+      <button
+        type="button"
+        class="pit-log__filter"
+        data-pit-filter={e.key}
+        data-testid={`pit-stop-filter-${e.key}`}
+        aria-pressed="false"
+      >
+        {e.label}
+      </button>
+    ))}
+  </div>
+
+  <ul class="pit-log__list" role="list">
+    {pitStops.map((p) => (
+      <li
+        class="pit-stop"
+        data-pit-stop={p.id}
+        data-engines={p.caughtBy.join(' ')}
+        data-state={p.state}
+      >
+        <p class="pit-stop__tags mono">
+          <span class:list={['pit-stop__state', `pit-stop__state--${p.state}`]}>
+            {p.state === 'fixed' ? 'Fixed' : 'Open'}
+          </span>
+          {p.caughtBy.map((e) => (
+            <span class="pit-stop__engine">
+              <span class="sr-only">Caught by </span>
+              {label(e)}
+            </span>
+          ))}
+        </p>
+        <h4 class="pit-stop__title">{p.title}</h4>
+        <dl class="pit-stop__facts">
+          <dt>What you’d have seen</dt>
+          <dd>{p.symptom}</dd>
+          <dt>Root cause</dt>
+          <dd>{p.cause}</dd>
+          <dt>{p.state === 'fixed' ? 'Fix' : 'Next step'}</dt>
+          <dd>{p.fix}</dd>
+          <dt>{p.state === 'fixed' ? 'Guarded by' : 'Tracked by'}</dt>
+          <dd class="mono" data-pit-test>
+            {p.test ? (
+              <>
+                “{p.test.title}”<span class="pit-stop__file"> · {p.test.file}</span>
+              </>
+            ) : (
+              'No test yet'
+            )}
+          </dd>
+        </dl>
+        {p.test && (
+          <div class="pit-stop__live js-only">
+            <p class="pit-stop__status mono" data-pit-stop-status data-status="pending">
+              Checking this deploy…
+            </p>
+            <button
+              type="button"
+              class="pit-stop__runs"
+              data-pit-runs={p.id}
+              data-testid={`pit-stop-runs-${p.id}`}
+              aria-controls="test-run-console"
+              disabled
+            >
+              Show its runs<span class="sr-only"> for “{p.test.title}”</span>
+              <span aria-hidden="true"> →</span>
+            </button>
+          </div>
+        )}
+      </li>
+    ))}
+  </ul>
+</section>
+
+<style>
+  /* Filters and live status need JavaScript: hide them without it. */
+  :global(html:not(.js)) .js-only {
+    display: none;
+  }
+
+  .pit-log {
+    display: grid;
+    gap: var(--space-3);
+    padding-top: var(--space-4);
+    border-top: 1px solid var(--color-carbon-500);
+  }
+
+  .pit-log__title {
+    margin: 0;
+    font-size: var(--text-lg);
+  }
+
+  .pit-log__intro {
+    margin: 0;
+    font-size: var(--text-sm);
+    color: var(--color-grey-200);
+  }
+
+  .pit-log__filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .pit-log__filter {
+    padding: var(--space-1) var(--space-3);
+    border: 1px solid var(--color-carbon-400);
+    border-radius: var(--radius-round);
+    background: transparent;
+    color: var(--color-grey-200);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    cursor: pointer;
+  }
+
+  .pit-log__filter[aria-pressed='true'] {
+    border-color: var(--color-accent);
+    color: var(--color-text);
+    background: rgb(255 255 255 / 6%);
+  }
+
+  .pit-log__list {
+    display: grid;
+    gap: var(--space-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  @container test-run (min-width: 40rem) {
+    .pit-log__list {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  .pit-stop {
+    display: grid;
+    align-content: start;
+    gap: var(--space-2);
+    padding: var(--space-3) var(--space-4);
+    border-left: 3px solid var(--color-green);
+    border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+    background: rgb(255 255 255 / 3%);
+  }
+
+  .pit-stop[data-state='open'] {
+    border-left-color: var(--color-amber);
+  }
+
+  .pit-stop[hidden] {
+    display: none;
+  }
+
+  .pit-stop__tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin: 0;
+    font-size: var(--text-xs);
+    letter-spacing: var(--tracking-wide);
+    text-transform: uppercase;
+  }
+
+  .pit-stop__state--fixed {
+    color: var(--color-green);
+  }
+
+  .pit-stop__state--open {
+    color: var(--color-amber);
+  }
+
+  .pit-stop__engine {
+    color: var(--color-grey-200);
+  }
+
+  .pit-stop__title {
+    margin: 0;
+    font-size: var(--text-base);
+  }
+
+  .pit-stop__facts {
+    display: grid;
+    gap: var(--space-1);
+    margin: 0;
+    font-size: var(--text-sm);
+  }
+
+  .pit-stop__facts dt {
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    color: var(--color-text-muted);
+  }
+
+  .pit-stop__facts dd {
+    margin: 0 0 var(--space-1);
+  }
+
+  .pit-stop__facts dd.mono {
+    font-size: var(--text-xs);
+    overflow-wrap: anywhere;
+  }
+
+  .pit-stop__file {
+    color: var(--color-text-muted);
+  }
+
+  .pit-stop__live {
+    display: grid;
+    gap: var(--space-1);
+  }
+
+  .pit-stop__status {
+    margin: 0;
+    font-size: var(--text-xs);
+    color: var(--color-grey-200);
+  }
+
+  .pit-stop__status[data-status='passed'] {
+    color: var(--color-green);
+  }
+
+  .pit-stop__status[data-status='failed'] {
+    color: var(--color-red-bright);
+  }
+
+  .pit-stop__status[data-status='skipped'],
+  .pit-stop__status[data-status='missing'] {
+    color: var(--color-amber);
+  }
+
+  .pit-stop__runs {
+    justify-self: start;
+    padding: var(--space-1) 0;
+    border: 0;
+    background: none;
+    color: var(--color-accent);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    cursor: pointer;
+  }
+
+  .pit-stop__runs:disabled {
+    color: var(--color-text-muted);
+    cursor: default;
+  }
+</style>

@@ -7,8 +7,12 @@
  * catch; visual tests carry screenshots (baseline, this build, any diff),
  * shown in a dialog from the test list.
  *
+ * The Pit stop log (./PitStopLog.astro) lists real bugs the suite caught.
+ *
  * Without JavaScript it falls back to links to the raw results and CI.
  */
+import PitStopLog from './PitStopLog.astro';
+
 interface Props {
   resultsUrl: string;
   ciUrl: string;
@@ -157,6 +161,8 @@ const totals = [
     <p class="shots__meta mono" data-shots-meta></p>
     <div class="shots__grid" data-shots-grid></div>
   </dialog>
+
+  <PitStopLog />
 
   <div class="test-run__audits">
     <p class="test-run__audit-note mono">{auditNote}</p>

@@ -255,6 +255,13 @@ self-hosted via `@fontsource` and imported in `BaseLayout.astro`.
   (a control loses its test id, two controls share one, a heading skips a level). Run
   live checks and they're caught and named; **Fix it** sends in the pit crew and undoes
   both. A reload also undoes it. Reduced motion: the wheel just fades.
+- **Pit stop log** (`src/data/pitStops.ts`, `src/components/PitStopLog.astro`,
+  `src/scripts/pitStops.ts`): real bugs the suite caught in this site, one card each
+  (fixed or open, the browser engine that caught it, what a visitor would have seen, root
+  cause, fix or next step, and the Playwright test that guards or tracks it). With JS, a
+  filter by engine, each card's live status in this deploy, and **Show its runs** lists
+  that test's runs in the results box. Each card's test must be a real Playwright test
+  (checked in `tests/test-run.spec.ts`).
 - **Visual regression** (`tests/visual.spec.ts`): the start screen, the start line, the
   finish map and the 404 page are compared with approved baselines in
   `tests/visual.spec.ts-snapshots/` (one set per OS, as fonts render slightly

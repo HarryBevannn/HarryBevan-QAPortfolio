@@ -31,6 +31,7 @@ import {
   type TestStatus,
 } from '../lib/testResults';
 import { announce } from './announcer';
+import { initPitStops } from './pitStops';
 import { prefersReducedMotion } from './motion';
 import { sound } from './sound';
 
@@ -265,56 +266,97 @@ export function initTestRun(root: HTMLElement): void {
     failed: { statuses: ['failed'], word: 'failed' },
     skipped: { statuses: ['skipped'], word: 'skipped' },
   };
+  /**
+   * List tests in the console straight away (no replay), then focus the box
+   * and scroll it into view. Used by "View tests" and by the Pit stop log.
+   */
+  const showInConsole = (
+    heading: string,
+    tests: TestResult[],
+    {
+      empty,
+      counter,
+      announcement,
+      pressed,
+    }: {
+      empty: string;
+      counter: string;
+      announcement: string;
+      pressed?: string;
+    },
+  ) => {
+    window.clearTimeout(timer);
+    const out = ui.console!;
+    out.replaceChildren(note(heading), ...tests.map((t) => line(toLine(t))));
+    if (tests.length === 0) out.append(note(empty, 'passed'));
+    if (ui.bar) ui.bar.style.transform = 'scaleX(1)';
+    if (ui.counter) ui.counter.textContent = counter;
+    if (ui.scroll) {
+      ui.scroll.scrollTop = 0;
+      ui.scroll.focus({ preventScroll: true });
+      // Only as far as needed to show the whole box. Smooth or instant comes
+      // from the page's CSS, and scroll-padding clears the mobile windscreen.
+      const box = ui.scroll;
+      const inView = () => {
+        const { top, bottom } = box.getBoundingClientRect();
+        const pad = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+        return top >= pad && bottom <= window.innerHeight;
+      };
+      followUp?.abort();
+      if (!inView()) {
+        box.scrollIntoView({ block: 'nearest' });
+        // Firefox fixes a smooth scroll's target when it starts, so if the
+        // page above shifts mid-scroll (a section still revealing) it stops
+        // short. Finish the job once, when this scroll ends; never later, so
+        // the visitor's own scrolling is left alone.
+        const done = new AbortController();
+        followUp = done;
+        window.addEventListener(
+          'scrollend',
+          () => {
+            done.abort();
+            if (!inView()) box.scrollIntoView({ block: 'nearest' });
+          },
+          { signal: done.signal },
+        );
+        window.setTimeout(() => done.abort(), 2_000);
+      }
+    }
+    pressView(pressed);
+    announce(announcement);
+  };
+
   views.forEach((button) => {
     button.addEventListener('click', () => {
       const view = VIEW[button.dataset.testRunView ?? ''];
       if (!results || !view || root.dataset.running) return;
-      window.clearTimeout(timer);
       const tests = results.tests.filter((t) => view.statuses.includes(t.status));
-      const out = ui.console!;
-      out.replaceChildren(
-        note(`# ${view.word} in the CI run that shipped this build: ${tests.length}`),
-        ...tests.map((t) => line(toLine(t))),
+      showInConsole(
+        `# ${view.word} in the CI run that shipped this build: ${tests.length}`,
+        tests,
+        {
+          empty: `No tests ${view.word} in this run.`,
+          counter: `${tests.length} ${view.word}`,
+          announcement: `Showing ${tests.length} ${view.word} ${tests.length === 1 ? 'test' : 'tests'}.`,
+          pressed: button.dataset.testRunView,
+        },
       );
-      if (tests.length === 0) {
-        out.append(note(`No tests ${view.word} in this run.`, 'passed'));
-      }
-      if (ui.bar) ui.bar.style.transform = 'scaleX(1)';
-      if (ui.counter) ui.counter.textContent = `${tests.length} ${view.word}`;
-      if (ui.scroll) {
-        ui.scroll.scrollTop = 0;
-        ui.scroll.focus({ preventScroll: true });
-        // Only as far as needed to show the whole box. Smooth or instant comes
-        // from the page's CSS, and scroll-padding clears the mobile windscreen.
-        const box = ui.scroll;
-        const inView = () => {
-          const { top, bottom } = box.getBoundingClientRect();
-          const pad = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
-          return top >= pad && bottom <= window.innerHeight;
-        };
-        followUp?.abort();
-        if (!inView()) {
-          box.scrollIntoView({ block: 'nearest' });
-          // Firefox fixes a smooth scroll's target when it starts, so if the
-          // page above shifts mid-scroll (a section still revealing) it stops
-          // short. Finish the job once, when this scroll ends; never later, so
-          // the visitor's own scrolling is left alone.
-          const done = new AbortController();
-          followUp = done;
-          window.addEventListener(
-            'scrollend',
-            () => {
-              done.abort();
-              if (!inView()) box.scrollIntoView({ block: 'nearest' });
-            },
-            { signal: done.signal },
-          );
-          window.setTimeout(() => done.abort(), 2_000);
-        }
-      }
-      pressView(button.dataset.testRunView);
-      announce(`Showing ${tests.length} ${view.word} ${tests.length === 1 ? 'test' : 'tests'}.`);
     });
+  });
+
+  // ── Pit stop log: each card's test, and its runs ────────────
+  const pitLog = initPitStops(root, (runs, stop) => {
+    if (root.dataset.running) return;
+    const title = stop.test?.title ?? stop.title;
+    showInConsole(
+      `# runs of “${title}” in the CI run that shipped this build: ${runs.length}`,
+      runs,
+      {
+        empty: 'No runs of this test in this run.',
+        counter: `${runs.length} ${runs.length === 1 ? 'run' : 'runs'}`,
+        announcement: `Showing ${runs.length} ${runs.length === 1 ? 'run' : 'runs'} of “${title}”.`,
+      },
+    );
   });
 
   // ── Replay the CI run ───────────────────────────────────────
@@ -413,6 +455,7 @@ export function initTestRun(root: HTMLElement): void {
     } catch {
       setBadge('pending', 'No test results in this build');
       if (ui.meta) ui.meta.textContent = 'Results are added by the CI run (npm test locally).';
+      pitLog?.setResults(null);
       return;
     }
     const r = results;
@@ -442,6 +485,7 @@ export function initTestRun(root: HTMLElement): void {
     }
     if (ui.replay) ui.replay.disabled = false;
     enableViews(true);
+    pitLog?.setResults(r);
     // Failed and Skipped only offer the link when there is something to list.
     for (const key of ['failed', 'skipped'] as const) {
       const view = views.find((v) => v.dataset.testRunView === key);
