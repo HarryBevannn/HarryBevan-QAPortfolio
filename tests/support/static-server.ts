@@ -16,6 +16,15 @@ const root = fileURLToPath(new URL('../../dist/', import.meta.url));
 /** Must match `base` in astro.config.mjs. */
 export const BASE = '/';
 
+/**
+ * The CSP's `upgrade-insecure-requests` sends every request to https://.
+ * Chromium and Firefox skip it for localhost, but WebKit applies it, and this
+ * server is plain http, so WebKit would load no scripts or styles at all. The
+ * directive is removed from served HTML only (a no-op for the other engines);
+ * dist/ keeps it, and accessibility.spec.ts checks that it ships.
+ */
+export const forLocalHttp = (html: string) => html.replace(/upgrade-insecure-requests;\s*/g, '');
+
 const types: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -52,7 +61,8 @@ export function serveDist(port: number): Promise<Server> {
     const file = await resolveFile(url.pathname.slice(BASE.length - 1));
     const target = file ?? join(root, '404.html');
     try {
-      const body = await readFile(target);
+      const raw = await readFile(target);
+      const body = extname(target) === '.html' ? forLocalHttp(raw.toString('utf8')) : raw;
       res.writeHead(file ? 200 : 404, {
         'content-type': types[extname(target)] ?? 'application/octet-stream',
       });

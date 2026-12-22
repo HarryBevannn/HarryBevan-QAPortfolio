@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
+import { notRunOnceProject } from './helpers';
 import { criteria, testCases } from '../src/data/testDesign';
 
 // The test design demo claims each test case is automated by named Playwright
 // tests. Check those tests really exist, so the claims can't drift.
 test.describe('Test design demo', () => {
-  test.skip(({ isMobile }) => isMobile, 'Pure data: runs once, on desktop.');
+  test.skip(notRunOnceProject, 'Pure data: runs once, on desktop Chromium.');
 
   const specs = ['start-sequence.spec.ts', 'accessibility.spec.ts']
     .map((f) => readFileSync(new URL(f, import.meta.url), 'utf8'))

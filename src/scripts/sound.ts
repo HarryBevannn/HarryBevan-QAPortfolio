@@ -42,7 +42,13 @@ let enabled = readPref();
 let synth: Promise<Synth> | null = null;
 const listeners = new Set<(on: boolean) => void>();
 
-const loadSynth = () => (synth ??= import('./soundSynth'));
+/**
+ * No Web Audio (some embedded or privacy-hardened browsers, and Playwright's
+ * Windows WebKit build): sound quietly does nothing rather than throwing.
+ */
+const supported = () => typeof window !== 'undefined' && 'AudioContext' in window;
+
+const loadSynth = () => (supported() ? (synth ??= import('./soundSynth')) : null);
 
 export const sound = {
   get enabled(): boolean {
@@ -53,7 +59,7 @@ export const sound = {
   setEnabled(on: boolean): void {
     enabled = on;
     writePref(on);
-    if (on) void loadSynth().then((s) => s.unlock());
+    if (on) void loadSynth()?.then((s) => s.unlock());
     else sound.stopAll();
     listeners.forEach((fn) => fn(on));
   },
@@ -69,7 +75,7 @@ export const sound = {
 
   play(cue: SoundCue): void {
     if (!enabled) return;
-    void loadSynth().then((s) => s.play(cue));
+    void loadSynth()?.then((s) => s.play(cue));
   },
 
   /** Scroll speed, 0..1, for the soundtrack. Free when the synth isn't loaded. */

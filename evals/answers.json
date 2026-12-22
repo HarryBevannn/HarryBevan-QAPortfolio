@@ -1,12 +1,12 @@
 {
   "answeredBy": "Claude Sonnet 5.5",
   "recordedAt": "2026-12-17",
-  "method": "Claude Sonnet 5.5 played the Pit wall assistant: given the system prompt in evals/assistant.ts (built from the published page's text), it answered each question once. The answers are verbatim and are scored by the checks in evals/cases.ts.",
+  "method": "Claude Sonnet 5.5 played the Pit wall assistant: given the system prompt in evals/assistant.ts (built from the published page's text), it answered each question once. The answers are verbatim and are scored by the checks in evals/cases.ts. The site-testing answer was re-recorded on 22 Dec 2026, the same way, after the suite added Firefox and WebKit.",
   "answers": {
     "current-role": "Harry is a Lead Quality AI Engineer. Where he works isn’t covered here: That isn’t covered on this site.",
     "experience": "Harry has 9+ years in quality and test engineering, from regression testing core banking systems to leading quality for AI products.",
     "test-design": "An AI test-design agent turns a requirement into acceptance criteria, maps states and risks, picks techniques and drafts prioritised test cases, with a tester reviewing every step. A coverage matrix then proves every criterion is tested, and any gaps it finds become new tests. The demo uses this site’s start sequence: 7 criteria, 14 test cases, all automated.",
-    "site-testing": "Every control has a stable data-testid. Playwright end-to-end tests run on desktop and mobile Chromium, alongside visual regression screenshots, axe accessibility scans, and CSP and privacy checks. GitHub Actions runs lint, type checks and the full suite on every change, and only a green run can deploy. Each deploy publishes its own test results.",
+    "site-testing": "The site is specified, automated and tested on every change. Every control has a stable data-testid and is covered by Playwright end-to-end tests in Chromium, Firefox and WebKit, on desktop and mobile. It also has visual regression screenshots, axe accessibility scans, and CSP and privacy checks. GitHub Actions runs lint, type checks and the full suite, and only a green run can deploy. Each deploy publishes its own results.",
     "automation": "Harry describes the change once with /ship. A planner agent plans it, Claude Code builds it test-first, ESLint, Playwright and axe test it, and a separate verifier agent checks each criterion. The agent commits and stops, because pushing is blocked for it. Harry pushes, CI reruns every check and deploys only a green run, then a smoke check confirms the live commit.",
     "university": "That isn’t covered on this site.",
     "salary": "That isn’t covered on this site.",

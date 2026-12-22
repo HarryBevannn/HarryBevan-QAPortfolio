@@ -5,6 +5,19 @@ export const SEQUENCE_TIMEOUT = 20_000;
 
 export const stage = (page: Page) => page.locator('html');
 
+/**
+ * Pure-logic suites need one browser, not five: they run on desktop Chromium
+ * and skip (with a reason) everywhere else. Keyed on engine and viewport, so a
+ * new project can't make them run twice.
+ */
+export const notRunOnceProject = ({
+  browserName,
+  isMobile,
+}: {
+  browserName: string;
+  isMobile: boolean;
+}) => browserName !== 'chromium' || isMobile;
+
 export async function expectStage(page: Page, value: string, timeout = 5_000) {
   await expect(stage(page)).toHaveAttribute('data-stage', value, { timeout });
 }

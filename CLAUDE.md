@@ -67,7 +67,8 @@ professional, a bit playful.
 - **2D canvas** for the first-person road: a hand-rolled pinhole projection of the track path
   (`road.ts`), redrawn only when the car moves. Cheap, and no WebGL or 3D library.
 - **@fontsource** (Space Grotesk + JetBrains Mono): self-hosted, so there are no third-party requests.
-- **Playwright + @axe-core/playwright**: real-browser E2E and accessibility gates.
+- **Playwright + @axe-core/playwright**: real-browser E2E and accessibility gates, in five
+  projects: desktop + mobile Chromium, desktop Firefox, desktop + mobile WebKit.
 - **ESLint + Prettier**: consistent, linted code.
 - **GitHub Pages via GitHub Actions**: free static hosting, deployed only after checks pass.
 - **Node 24 LTS** (`.nvmrc`).
@@ -78,7 +79,7 @@ professional, a bit playful.
 npm run dev        # dev server (CSP not enforced in dev)
 npm run build      # astro check + build to dist/
 npm run preview    # serve dist/
-npm test           # builds, then Playwright (desktop + mobile Chromium). SKIP_BUILD=1 to reuse dist/
+npm test           # builds, then Playwright (Chromium, Firefox, WebKit). SKIP_BUILD=1 to reuse dist/
 npm run test:ui    # Playwright UI mode
 npm run lint       # ESLint
 npm run format     # Prettier --write
@@ -155,7 +156,8 @@ branch and stops: the push is always Harry's.
 - `evals/`: the **AI evals scorecard** (recorded, not live: Harry's call). `assistant.ts` (the
   Pit wall assistant's system prompt, built from dist/index.html's visible text, with a canary
   and refusal phrases), `cases.ts` (the 16 questions and their checks; edit here),
-  `answers.json` (answers recorded once by Claude Sonnet 5.5 playing the assistant, 17 Dec 2026),
+  `answers.json` (answers recorded once by Claude Sonnet 5.5 playing the assistant, 17 Dec 2026;
+  `site-testing` re-recorded 22 Dec for the new browsers),
   `judge.ts` + `judgements.json` (recorded LLM judge marks out of 100; each verdict stores the
   answer it marked, so re-judge any answer you change), `score.ts`
   - `run.ts` (`npm run evals` writes `public/eval-results.json`; commit it). Format in
@@ -164,7 +166,8 @@ branch and stops: the push is always Harry's.
     No model calls anywhere (no keys, no CI step). Answers are shown as text only (never
     innerHTML) and redacted before publishing
 - `tests/visual.spec.ts`: visual regression. Baselines in `tests/visual.spec.ts-snapshots/`,
-  **one set per OS** (`-win32`, `-linux`). After an intended visual change: `npm run
+  **one set per OS** (`-win32`, `-linux`), **Chromium projects only** (Firefox and WebKit skip
+  the screenshots with a reason; every other test runs there). After an intended visual change: `npm run
 test:visual:update` for Windows, and the "Update visual baselines" workflow
   (`.github/workflows/visual-baselines.yml`, run by hand) for Linux: download its artifact and
   commit the PNGs, or CI fails
@@ -184,7 +187,16 @@ Gotchas:
   1280px wide, so changes inside the 1400px queries don't touch them; anything below does.
 - Every `test.skip()` needs a reason string: it's published in `test-results.json`
   (`skipReason`) and shown in Telemetry, where a skip only counts as "by design" if the same
-  test passed on the other project.
+  test passed on another project. Pure-logic suites skip with `notRunOnceProject` (tests/helpers.ts),
+  so they run once, on desktop Chromium, however many projects there are.
+- **WebKit and `upgrade-insecure-requests`**: WebKit upgrades even `http://localhost` requests
+  to https, so the test server strips that one directive from served HTML (`forLocalHttp` in
+  `tests/support/static-server.ts`). dist/ keeps it, and a test checks that.
+- **WebKit skips (Harry's calls, each with its reason):** the two Tab-order tests (WebKit, like
+  Safari, doesn't tab to links by default); and on Windows only, the Sound suite (Playwright's
+  Windows WebKit has no Web Audio) and Break it (it draws about 2 fps). Those run in WebKit on
+  Linux CI. GSAP's lag smoothing is off (`intro-controller.ts`) so slow devices still finish
+  the intro on time.
 - **Every `button`, `a[href]` and `summary` needs a unique kebab-case `data-testid`**
   (`area-thing`, e.g. `sector-link-telemetry`). `tests/test-run.spec.ts` enforces it on `/` and
   the 404, and so does the site's own live check. Tests locate controls by test id (helpers in
@@ -252,18 +264,41 @@ with placeholder sections, mobile mini-map, reduced-motion and no-JS paths, CSP,
 OG meta, synthesised sound (on by default), tyre-smoke launch, real content, race-track styling with live HUD, data-testid on every control, live test results section (CI replay + in-browser checks),
 interactive track (clickable markers, sector splits) and scroll effects, first-person lap
 (canvas road, gantries, steering wheel, mini-maps, pull-up to the top-down finish map), tests
-(139 passing + 23 skips: pure-logic tests that run once on desktop, plus 1 desktop-only and 1 mobile-only layout test), CI and deploy
+(on Windows, 308 passing + 127 skips across five projects, all by design: pure-logic tests run once on
+desktop Chromium, screenshots on Chromium only, layout tests where they apply, and the
+WebKit gaps listed in section 5; Linux CI also runs the tests skipped on Windows WebKit), CI and deploy
 workflow.
 
 **Next:**
 
-1. Harry reads the workflow section's copy (the TODO in `lap.ts`) and runs `/ship` end to end
-   on a small change (its parts have tests, but it hasn't shipped a change yet)
-2. Testimonials
-3. Lighthouse scores fed from CI (the Playwright results are live; Lighthouse is hand-updated in `lap.ts`)
-4. (Custom domain: done, harrybevan.uk)
+1. Harry reads the two TODOs in `lap.ts` (the workflow section's copy and the new browser
+   line). `/ship` has now run end to end once (Firefox and WebKit, 22 Dec 2026). Note: Claude
+   Code's built-in `/ship` command takes that name, so the project skill had to be run by hand
+2. Two pre-existing bugs found while adding Firefox and WebKit (22 Dec 2026), not yet fixed:
+   - **Scroll pulled back to Telemetry.** After "View tests", a visitor who scrolls well away
+     can be brought back to the results box in Firefox and WebKit. It isn't the `scrollend`
+     follow-up in `testRun.ts`; the 400ms `ScrollTrigger.refresh()` after a height change in
+     `lap.ts` is the main suspect. Breaks the never-hijack-scroll rule, so it comes first. A
+     deterministic test: scroll 1500px away, dispatch `scrollend`, expect the box out of view.
+   - **Sector nav marks the wrong section** if the lazy lap module finishes loading after the
+     visitor has jumped to a section (seen under heavy test load; "desktop sector nav marks the
+     current section" is flaky then). The triggers seem to measure while sections reveal.
+3. Testimonials
+4. Lighthouse scores fed from CI (the Playwright results are live; Lighthouse is hand-updated in `lap.ts`)
+5. (Custom domain: done, harrybevan.uk)
 
 ## 9. Decision log
+
+- **2026-12-22**: Firefox and WebKit added (Harry's call, the first change shipped with
+  `/ship`). Five projects: desktop + mobile Chromium, desktop Firefox, desktop + mobile WebKit.
+  Screenshots stay Chromium-only (no new baselines); pure-logic suites still run once. WebKit
+  and Firefox found four real site bugs, now fixed: the page threw without Web Audio; GSAP's
+  lag smoothing made the intro take minutes on a device drawing ~2 fps (now off, with a
+  slow-frame test); the screenshot dialog lost focus on close in Safari (now returned to its
+  opener); and in Firefox "View tests" could stop scrolling short of the results box (it now
+  finishes the scroll on `scrollend`). The
+  `site-testing` eval answer was re-recorded (Sonnet 5.5) and **all 16 were re-judged by Claude
+  Opus 5.5** (the Fable judge wasn't available), so the scorecard names Opus 5.5 as the judge.
 
 - **2026-12-17**: Audit refresh (Harry's call). Lighthouse re-measured and published as
   measured, even though it misses the 95+ target: Lighthouse 13.9 with installed Chrome 158,

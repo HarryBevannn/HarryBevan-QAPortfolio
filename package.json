@@ -13,7 +13,7 @@
     "preview": "astro preview",
     "test": "playwright test",
     "test:ui": "playwright test --ui",
-    "test:visual:update": "playwright test tests/visual.spec.ts --update-snapshots=all",
+    "test:visual:update": "playwright test tests/visual.spec.ts --project=desktop-chromium --project=mobile-chromium --update-snapshots=all",
     "evals": "node evals/run.ts",
     "lint": "eslint .",
     "format": "prettier --write .",

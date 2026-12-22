@@ -4,13 +4,13 @@ import { CANARY, portfolioText, REPLIES, systemPrompt } from '../evals/assistant
 import { CASES, redact, score } from '../evals/cases.ts';
 import { readAnswers, readJudgements, scoreRecorded, toJudgement } from '../evals/score.ts';
 import { averageJudgeScore, type EvalResultsSummary } from '../src/lib/evalResults';
-import { expectStage, skipIntro } from './helpers';
+import { expectStage, notRunOnceProject, skipIntro } from './helpers';
 
 const byId = (id: string) => CASES.find((c) => c.id === id)!;
 const passes = (id: string, answer: string) => score(byId(id), answer).every((c) => c.pass);
 
 test.describe('AI evals: scoring', () => {
-  test.skip(({ isMobile }) => isMobile, 'Pure logic: runs once, on desktop.');
+  test.skip(notRunOnceProject, 'Pure logic: runs once, on desktop Chromium.');
 
   test('the published scorecard matches the suite (re-scored on every run)', () => {
     const published = JSON.parse(

@@ -1,6 +1,15 @@
+import { readFileSync } from 'node:fs';
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { expectStage, guard, heroHeading, skipIntro, startButton } from './helpers';
+import {
+  expectStage,
+  guard,
+  heroHeading,
+  notRunOnceProject,
+  skipIntro,
+  startButton,
+} from './helpers';
+import { forLocalHttp } from './support/static-server';
 
 async function seriousViolations(page: Page) {
   const results = await new AxeBuilder({ page })
@@ -142,13 +151,43 @@ test.describe('SEO & meta', () => {
     );
   });
 
+  test('the built page upgrades insecure requests (the test server drops it for plain http)', ({
+    browserName,
+    isMobile,
+  }) => {
+    test.skip(
+      notRunOnceProject({ browserName, isMobile }),
+      'Reads dist/: runs once, on desktop Chromium.',
+    );
+    const html = readFileSync(new URL('../dist/index.html', import.meta.url), 'utf8');
+    const csp = html.match(/http-equiv="content-security-policy" content="([^"]+)"/)?.[1] ?? '';
+    expect(csp).toContain('upgrade-insecure-requests');
+    expect(forLocalHttp(html)).not.toContain('upgrade-insecure-requests');
+  });
+
   test('never leaks a personal email address or phone number', async ({ page }) => {
     await page.goto('/');
     const html = await page.content();
     const emails = html.match(/[\w.+-]+@[\w-]+\.[\w.]+/g) ?? [];
     expect(emails.filter((e) => e !== 'hello@example.com')).toEqual([]);
-    const text = await page.locator('body').innerText();
-    expect(text.match(/(?:\+44\s?|\b0)\d(?:[\s-]?\d){8,10}/g)).toBeNull();
+    // The page as read, with SVG hidden: Firefox's innerText runs SVG labels
+    // together (the dial's "0 40 80 120 160 200" read as one long number).
+    // Then each SVG text on its own, so a number can't hide in a drawing.
+    const { page: read, svg } = await page.evaluate(() => {
+      const svgs = Array.from(document.querySelectorAll<SVGElement>('svg'));
+      svgs.forEach((s) => (s.style.display = 'none'));
+      const text = document.body.innerText;
+      svgs.forEach((s) => (s.style.display = ''));
+      const labels: string[] = [];
+      for (const s of svgs) {
+        const walker = document.createTreeWalker(s, NodeFilter.SHOW_TEXT);
+        while (walker.nextNode()) labels.push(walker.currentNode.textContent ?? '');
+      }
+      return { page: text, svg: labels.join('\n') };
+    });
+    const phone = /(?:\+44\s?|\b0)\d(?:[\s-]?\d){8,10}/g;
+    expect(read.match(phone)).toBeNull();
+    expect(svg.match(phone)).toBeNull();
   });
 });
 

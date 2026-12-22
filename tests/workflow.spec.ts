@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { guards, stages } from '../src/data/workflow';
+import { notRunOnceProject } from './helpers';
 
 /**
  * The /ship workflow (.claude/): the site describes it in the "Plan to deploy,
@@ -82,7 +83,7 @@ const verdict = (guard: Guard, c: Call) =>
   'command' in c ? guard.checkCommand(c.command) : guard.checkEdit(c.file, c.text);
 
 test.describe('The /ship workflow', () => {
-  test.skip(({ isMobile }) => isMobile, 'Pure logic: runs once, on desktop.');
+  test.skip(notRunOnceProject, 'Pure logic: runs once, on desktop Chromium.');
 
   test('every stage on the page points at a real file in the repo', () => {
     expect(stages.map((s) => s.id)).toEqual(['plan', 'build', 'test', 'verify', 'deploy']);

@@ -115,8 +115,9 @@ export const lap: LapSectionData[] = [
             title: 'Only a green run can deploy',
             problem:
               'Claims about quality are cheap. The proof is a site that can’t ship broken, and shows you why.',
+            // TODO(Harry): check the browser line (Chromium, Firefox and WebKit, desktop and mobile)
             approach:
-              'A stable data-testid on every control, covered by Playwright end-to-end tests on desktop and mobile Chromium, visual regression screenshots, axe accessibility scans, and CSP and privacy checks. GitHub Actions runs lint, type checks and the full suite on every change.',
+              'A stable data-testid on every control, covered by Playwright end-to-end tests in Chromium, Firefox and WebKit (Safari’s engine) on desktop and mobile, visual regression screenshots, axe accessibility scans, and CSP and privacy checks. GitHub Actions runs lint, type checks and the full suite on every change.',
             outcome:
               'Each deploy publishes its own test results, below. Replay that run, run live checks in your own browser, or break the page and watch the checks catch it.',
             metric: { value: '100%', label: 'controls with a test id' },

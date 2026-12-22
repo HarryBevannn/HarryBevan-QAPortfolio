@@ -79,15 +79,15 @@ export function skipSummary(tests: TestResult[]): { text: string; byDesign: bool
   ).length;
   if (untested > 0) {
     return {
-      text: `${untested} of ${n} skipped ${n === 1 ? 'test' : 'tests'} did not run on any viewport.`,
+      text: `${untested} of ${n} skipped ${n === 1 ? 'test' : 'tests'} did not run on any project.`,
       byDesign: false,
     };
   }
   return {
     text:
       n === 1
-        ? 'The 1 skip is by design: that test ran and passed on the other viewport, the one it applies to.'
-        : `All ${n} skips are by design: each test ran and passed on the other viewport. Logic-only tests run once, and layout tests run where they apply.`,
+        ? 'The 1 skip is by design: that test ran and passed on another project, the one it applies to.'
+        : `All ${n} skips are by design: each test ran and passed on another project. Logic-only tests run once, screenshots are compared on Chromium, layout tests run where they apply, and a few browser gaps are explained test by test.`,
     byDesign: true,
   };
 }

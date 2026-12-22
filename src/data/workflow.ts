@@ -45,7 +45,7 @@ export const stages: WorkflowStage[] = [
     id: 'test',
     name: 'Test',
     who: 'ESLint, Playwright and axe',
-    does: 'Lint, type checks, the build and the full suite on desktop and mobile: the same command CI runs. A failure means fixing the code, and after three failed attempts it stops and reports.',
+    does: 'Lint, type checks, the build and the full suite in Chromium, Firefox and WebKit, on desktop and mobile: the same command CI runs. A failure means fixing the code, and after three failed attempts it stops and reports.',
     gate: 'npm run verify passes',
     file: '.claude/skills/ship/SKILL.md',
   },

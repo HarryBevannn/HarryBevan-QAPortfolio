@@ -30,6 +30,57 @@ test.describe('Start sequence', () => {
     expect(errors).toEqual([]);
   });
 
+  test('without Web Audio, the sequence still runs with no errors', async ({ page }) => {
+    await page.addInitScript(() => {
+      const w = window as unknown as Record<string, unknown>;
+      delete w.AudioContext;
+      delete w.webkitAudioContext;
+    });
+    const errors = trackErrors(page);
+    await page.goto('/');
+    await guard(page).click();
+    await startButton(page).click();
+    await expectStage(page, 'track', SEQUENCE_TIMEOUT);
+    await soundToggle(page).click(); // off
+    await soundToggle(page).click(); // back on: still nothing to throw
+    expect(errors).toEqual([]);
+  });
+
+  test('on a slow device the lights still go out on time', async ({ page }) => {
+    // Every animation frame takes 600ms: past GSAP's 500ms lag threshold, as on
+    // a device that can only draw a couple of frames a second.
+    await page.addInitScript(() => {
+      const raf = window.requestAnimationFrame.bind(window);
+      const caf = window.cancelAnimationFrame.bind(window);
+      const pending = new Map<number, { timer: number; frame?: number }>();
+      let next = 1;
+      window.requestAnimationFrame = (cb) => {
+        const id = next++;
+        const entry: { timer: number; frame?: number } = {
+          timer: window.setTimeout(() => {
+            entry.frame = raf((t) => {
+              pending.delete(id);
+              cb(t);
+            });
+          }, 600),
+        };
+        pending.set(id, entry);
+        return id;
+      };
+      window.cancelAnimationFrame = (id) => {
+        const entry = pending.get(id);
+        if (!entry) return;
+        window.clearTimeout(entry.timer);
+        if (entry.frame) caf(entry.frame);
+        pending.delete(id);
+      };
+    });
+    await page.goto('/');
+    await guard(page).click();
+    await startButton(page).click();
+    await expectStage(page, 'track', SEQUENCE_TIMEOUT);
+  });
+
   test('the start screen names the site', async ({ page }) => {
     await page.goto('/');
     await expect(page.locator('[data-start-screen]')).toContainText(
@@ -37,7 +88,14 @@ test.describe('Start sequence', () => {
     );
   });
 
-  test('initial screen: Skip intro is the first focusable element', async ({ page }) => {
+  test('initial screen: Skip intro is the first focusable element', async ({
+    page,
+    browserName,
+  }) => {
+    test.skip(
+      browserName === 'webkit',
+      'WebKit, like Safari, only tabs to links once the visitor turns on “Press Tab to highlight each item”, and Playwright can’t turn it on.',
+    );
     await page.goto('/');
     await page.keyboard.press('Tab');
     await expect(skipIntro(page)).toBeFocused();
@@ -111,7 +169,11 @@ test.describe('Start sequence', () => {
     await expect(guard(page)).toHaveAttribute('aria-expanded', 'false');
   });
 
-  test('keyboard-only flow works end to end', async ({ page }) => {
+  test('keyboard-only flow works end to end', async ({ page, browserName }) => {
+    test.skip(
+      browserName === 'webkit',
+      'WebKit, like Safari, only tabs to links once the visitor turns on “Press Tab to highlight each item”, and Playwright can’t turn it on.',
+    );
     await page.goto('/');
 
     await page.keyboard.press('Tab'); // Skip intro
@@ -232,6 +294,11 @@ test.describe('Scroll-driven lap', () => {
 });
 
 test.describe('Sound', () => {
+  test.skip(
+    ({ browserName }) => browserName === 'webkit' && process.platform === 'win32',
+    'Playwright’s Windows WebKit build has no Web Audio; these run in WebKit on Linux CI.',
+  );
+
   type AudioSpy = { __audio: { contexts: number; oscillators: number } };
 
   // Count AudioContexts and oscillators the page creates.

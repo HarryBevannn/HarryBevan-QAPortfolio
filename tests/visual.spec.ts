@@ -37,6 +37,11 @@ async function matches(page: Page, testInfo: TestInfo, name: string) {
 }
 
 test.describe('Visual regression', () => {
+  test.skip(
+    ({ browserName }) => browserName !== 'chromium',
+    'Screenshot baselines are kept for Chromium only; every other test runs here.',
+  );
+
   test('start screen', async ({ page }, testInfo) => {
     await page.goto('/');
     await expectStage(page, 'intro');

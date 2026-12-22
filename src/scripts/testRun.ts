@@ -199,9 +199,16 @@ export function initTestRun(root: HTMLElement): void {
   const shotUrl = (path: string) =>
     new URL(path, new URL(root.dataset.resultsUrl ?? 'test-results.json', document.baseURI)).href;
 
-  function openShots({ shots, title, project }: NonNullable<Line['shots']>): void {
+  /** The button that opened the dialog: focus goes back to it on close. */
+  let opener: HTMLElement | null = null;
+
+  function openShots(
+    { shots, title, project }: NonNullable<Line['shots']>,
+    from: HTMLElement,
+  ): void {
     const dialog = ui.shots;
     if (!dialog) return;
+    opener = from;
     dialog.querySelector('[data-shots-title]')!.textContent = `Screenshots: ${title}`;
     dialog.querySelector('[data-shots-meta]')!.textContent =
       `${project} · ${shots.diff ? 'this build differs from the baseline' : 'matches the baseline'}`;
@@ -231,7 +238,7 @@ export function initTestRun(root: HTMLElement): void {
     sr.className = 'sr-only';
     sr.textContent = ` for ${target.title}, ${target.project}`;
     button.append(sr);
-    button.addEventListener('click', () => openShots(target));
+    button.addEventListener('click', () => openShots(target, button));
     return button;
   }
 
@@ -241,8 +248,17 @@ export function initTestRun(root: HTMLElement): void {
   dialog?.addEventListener('click', (event) => {
     if (event.target === dialog) dialog.close();
   });
+  // However it closed (button, backdrop or Escape), focus returns to the
+  // opener. Browsers only do that for an opener that had focus, and Safari
+  // doesn't focus a button on click.
+  dialog?.addEventListener('close', () => {
+    opener?.focus();
+    opener = null;
+  });
 
   // ── View one outcome: every passed, failed or skipped test ──
+  /** The pending scroll follow-up from the last "View tests", if any. */
+  let followUp: AbortController | undefined;
   // "Passed" includes flaky tests (they passed on a retry), matching its total.
   const VIEW: Record<string, { statuses: TestStatus[]; word: string }> = {
     passed: { statuses: ['passed', 'flaky'], word: 'passed' },
@@ -270,7 +286,31 @@ export function initTestRun(root: HTMLElement): void {
         ui.scroll.focus({ preventScroll: true });
         // Only as far as needed to show the whole box. Smooth or instant comes
         // from the page's CSS, and scroll-padding clears the mobile windscreen.
-        ui.scroll.scrollIntoView({ block: 'nearest' });
+        const box = ui.scroll;
+        const inView = () => {
+          const { top, bottom } = box.getBoundingClientRect();
+          const pad = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+          return top >= pad && bottom <= window.innerHeight;
+        };
+        followUp?.abort();
+        if (!inView()) {
+          box.scrollIntoView({ block: 'nearest' });
+          // Firefox fixes a smooth scroll's target when it starts, so if the
+          // page above shifts mid-scroll (a section still revealing) it stops
+          // short. Finish the job once, when this scroll ends; never later, so
+          // the visitor's own scrolling is left alone.
+          const done = new AbortController();
+          followUp = done;
+          window.addEventListener(
+            'scrollend',
+            () => {
+              done.abort();
+              if (!inView()) box.scrollIntoView({ block: 'nearest' });
+            },
+            { signal: done.signal },
+          );
+          window.setTimeout(() => done.abort(), 2_000);
+        }
       }
       pressView(button.dataset.testRunView);
       announce(`Showing ${tests.length} ${view.word} ${tests.length === 1 ? 'test' : 'tests'}.`);

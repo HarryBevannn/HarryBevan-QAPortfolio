@@ -1,7 +1,9 @@
+import { readdirSync, readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import config from '../playwright.config';
 import { skipSummary, type TestResultsSummary } from '../src/lib/testResults';
 import type { TestCase } from '@playwright/test/reporter';
-import { expectStage, skipIntro } from './helpers';
+import { expectStage, notRunOnceProject, skipIntro } from './helpers';
 import { toResult } from './support/results-reporter';
 
 /** A small, known run, so the Telemetry UI can be checked exactly. */
@@ -157,7 +159,7 @@ test.describe('Telemetry: live test results', () => {
     await page.route('**/test-results.json', (route) => route.fulfill({ json: run }));
     await driveToTelemetry(page);
     const note = page.getByTestId('test-run-skip-note');
-    await expect(note).toHaveText('1 of 1 skipped test did not run on any viewport.');
+    await expect(note).toHaveText('1 of 1 skipped test did not run on any project.');
     await expect(note).toHaveAttribute('data-kind', 'warn');
 
     // Once the same test has passed on the other project, the skip is by design.
@@ -189,12 +191,14 @@ test.describe('Telemetry: live test results', () => {
     const skip = { ...base, project: 'mobile-chromium', status: 'skipped' as const };
     expect(skipSummary([base])).toBeNull();
     expect(skipSummary([base, skip])?.byDesign).toBe(true);
+    // A screenshot skipped in Firefox is excused by its pass in Chromium, too.
+    expect(skipSummary([base, { ...skip, project: 'desktop-firefox' }])?.byDesign).toBe(true);
     // A twin that failed, or a different test, proves nothing.
     expect(skipSummary([{ ...base, status: 'failed' }, skip])?.byDesign).toBe(false);
     expect(skipSummary([{ ...base, title: 'another test' }, skip])?.byDesign).toBe(false);
     const two = skipSummary([base, skip, { ...skip, title: 'never run' }]);
     expect(two).toEqual({
-      text: '1 of 2 skipped tests did not run on any viewport.',
+      text: '1 of 2 skipped tests did not run on any project.',
       byDesign: false,
     });
   });
@@ -324,13 +328,19 @@ test.describe('Telemetry: live test results', () => {
     await expect(failed.getByRole('img', { name: /^Difference/ })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(failed).toBeHidden();
+    await expect(page.getByTestId('test-shots-desktop-chromium-404-page')).toBeFocused();
   });
 });
 
 test.describe('Break it', () => {
   test('a wheel comes off, live checks catch the planted bugs, and Fix it repairs both', async ({
     page,
+    browserName,
   }) => {
+    test.skip(
+      browserName === 'webkit' && process.platform === 'win32',
+      'Playwright’s Windows WebKit build draws about two frames a second, too slow for this run; it runs in WebKit on Linux CI.',
+    );
     await driveToTelemetry(page);
     const breakIt = page.getByTestId('test-run-break');
     const output = page.getByTestId('test-console');
@@ -385,5 +395,52 @@ test.describe('Telemetry without JavaScript', () => {
     await page.goto('/#telemetry');
     await expect(page.getByTestId('test-results-json')).toBeVisible();
     await expect(page.getByTestId('test-run-replay')).toBeHidden();
+  });
+
+  test('names every browser the suite runs in', async ({ page }) => {
+    await page.goto('/#telemetry');
+    await expect(page.locator('[data-test-run-meta]')).toHaveText(
+      'Playwright · Chromium, Firefox and WebKit, desktop and mobile',
+    );
+    await expect(page.locator('#telemetry')).toContainText('Chromium, Firefox and WebKit');
+  });
+});
+
+test.describe('Browser coverage', () => {
+  test.skip(notRunOnceProject, 'Reads config files: runs once, on desktop Chromium.');
+
+  const projects = config.projects ?? [];
+
+  test('the suite runs in Chromium, Firefox and WebKit, on desktop and mobile', () => {
+    expect(projects.map((p) => p.name)).toEqual([
+      'desktop-chromium',
+      'mobile-chromium',
+      'desktop-firefox',
+      'desktop-webkit',
+      'mobile-webkit',
+    ]);
+    const engines = projects.map((p) => p.use?.defaultBrowserType);
+    expect(engines).toEqual(['chromium', 'chromium', 'firefox', 'webkit', 'webkit']);
+    expect(projects.map((p) => !!p.use?.isMobile)).toEqual([false, true, false, false, true]);
+    // CI installs every engine a project needs.
+    const ci = readFileSync(new URL('../.github/workflows/ci.yml', import.meta.url), 'utf8');
+    const install = ci.match(/npx playwright install --with-deps (.+)/)?.[1]?.split(' ') ?? [];
+    for (const engine of new Set(engines)) expect(install).toContain(engine);
+  });
+
+  test('visual baselines exist only for the Chromium projects', () => {
+    const dir = new URL('./visual.spec.ts-snapshots/', import.meta.url);
+    const files = readdirSync(dir).filter((f) => f.endsWith('.png'));
+    expect(files.length).toBeGreaterThan(0);
+    for (const f of files) expect(f).toMatch(/-(desktop|mobile)-chromium-(win32|linux)\.png$/);
+    // Baseline capture (local script and the Linux workflow) stays on Chromium too.
+    const pkg = readFileSync(new URL('../package.json', import.meta.url), 'utf8');
+    const wf = readFileSync(
+      new URL('../.github/workflows/visual-baselines.yml', import.meta.url),
+      'utf8',
+    );
+    for (const text of [pkg, wf]) {
+      expect(text).toContain('--project=desktop-chromium --project=mobile-chromium');
+    }
   });
 });

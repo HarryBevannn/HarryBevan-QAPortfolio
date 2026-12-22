@@ -24,6 +24,12 @@ import { prefersReducedMotion } from './motion';
 import { sound } from './sound';
 import type { LapControls } from '../animations/lap';
 
+// Follow the real clock. GSAP's default lag smoothing treats every slow frame
+// as a hiccup and advances only 33ms, so on a device drawing a few frames a
+// second the ~7s intro took minutes. Now a struggling device jumps, but the
+// lights still go out on time.
+gsap.ticker.lagSmoothing(0);
+
 type Stage = 'intro' | 'armed' | 'starting' | 'track';
 
 const HINT = {

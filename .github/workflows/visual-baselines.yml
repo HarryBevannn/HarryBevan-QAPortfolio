@@ -37,7 +37,7 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Capture baselines
-        run: npx playwright test tests/visual.spec.ts --update-snapshots=all
+        run: npx playwright test tests/visual.spec.ts --project=desktop-chromium --project=mobile-chromium --update-snapshots=all
 
       - name: Upload baselines
         uses: actions/upload-artifact@v7

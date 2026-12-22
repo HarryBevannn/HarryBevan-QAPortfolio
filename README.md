@@ -54,7 +54,7 @@ npm run dev          # http://localhost:4321
 | `npm run dev`             | Dev server with hot reload                                       |
 | `npm run build`           | Type-check (`astro check`) and build static output to `dist/`    |
 | `npm run preview`         | Serve the built `dist/` locally                                  |
-| `npm test`                | Build, then run the Playwright suite (desktop + mobile Chromium) |
+| `npm test`                | Build, then run the Playwright suite (Chromium, Firefox, WebKit) |
 | `npm run test:ui`         | Playwright UI mode, for writing and debugging tests              |
 | `npm run lint`            | ESLint (TypeScript + Astro)                                      |
 | `npm run format`          | Prettier, writing changes                                        |
@@ -62,7 +62,9 @@ npm run dev          # http://localhost:4321
 | `npm run generate:assets` | Regenerate `public/og.png` and `apple-touch-icon.png`            |
 | `npm run smoke:live`      | After a push: wait until the live site serves that commit, green |
 
-First time running tests? Install the browser: `npx playwright install chromium`.
+First time running tests? Install the browsers: `npx playwright install chromium firefox webkit`.
+The suite runs in five projects: desktop and mobile Chromium, desktop Firefox, and desktop
+and mobile WebKit (Safari's engine). Screenshots are compared on Chromium only.
 Set `SKIP_BUILD=1` to rerun tests against an existing `dist/` without rebuilding.
 
 > **CSP note:** Astro's Content-Security-Policy is only applied to production
@@ -239,8 +241,9 @@ self-hosted via `@fontsource` and imported in `BaseLayout.astro`.
   includes flaky tests, which passed on a retry; Failed and Skipped only have the link
   when the run has such tests). **Skips are explained**: a line under the totals says why
   tests were skipped (`skipSummary` in `src/lib/testResults.ts`). A skip counts as "by
-  design" only if the same test passed on the other project (logic-only tests run once, on
-  desktop; two layout tests run on one viewport each); otherwise the line turns amber and
+  design" only if the same test passed on another project (logic-only tests run once, on
+  desktop Chromium; screenshots are compared on Chromium only; two layout tests run on
+  one viewport each); otherwise the line turns amber and
   says how many never ran. Each skipped test in the list shows its own reason. Playwright
   can't run inside a web page, so **Run live
   checks** (`src/scripts/liveChecks.ts`) runs ten real assertions in the visitor's
@@ -276,7 +279,8 @@ self-hosted via `@fontsource` and imported in `BaseLayout.astro`.
   - **LLM judge**: each answer also gets a mark out of 100 against the rubric and prompt in
     `evals/judge.ts` (accuracy 40, follows its rules 30, helpfulness 20, clarity 10). The
     marks are recorded in `evals/judgements.json`, and code adds them up. The judge is a
-    different model from the assistant (Claude Fable 5.1, against Claude Sonnet 5.5), given
+    different model from the assistant (Claude Opus 5.5, against Claude Sonnet 5.5; re-judged
+    on 22 Dec 2026, Claude Fable 5.1 before that), given
     only the page text, the questions and the replies. Each verdict stores
     the answer it marked, so a changed answer loses its marks and fails the tests until
     it's judged again.
@@ -384,7 +388,7 @@ back without hunting for hard-coded paths.
 `.github/workflows/ci.yml` runs on every pull request and every push to `main`:
 
 1. `npm ci`, lint, format check, `astro check` and build
-2. installs Playwright Chromium and runs the full test suite (including axe), which
+2. installs Playwright's Chromium, Firefox and WebKit and runs the full test suite (including axe), which
    writes `dist/test-results.json` for the Telemetry section
 3. uploads the Playwright HTML report as an artifact (`playwright-report`)
 4. **only on a push to `main` where everything passed**: uploads `dist/` and

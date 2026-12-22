@@ -21,7 +21,7 @@ jobs:
   verify:
     name: Lint, build & test
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
       CI: true
     steps:
@@ -47,7 +47,7 @@ jobs:
         run: npm run build
 
       - name: Install Playwright browsers
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install --with-deps chromium firefox webkit
 
       - name: Run Playwright tests (incl. axe accessibility scans)
         run: npm test

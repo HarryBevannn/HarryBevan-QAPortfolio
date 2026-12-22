@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { notRunOnceProject } from './helpers';
 import {
   coldStart,
   idleLoop,
@@ -42,7 +43,7 @@ function pitch(x: Float32Array, from: number, to: number, lo: number, hi: number
 }
 
 test.describe('Engine model', () => {
-  test.skip(({ isMobile }) => isMobile, 'Pure maths: runs once, on desktop.');
+  test.skip(notRunOnceProject, 'Pure maths: runs once, on desktop Chromium.');
 
   test('renders finite, deterministic audio for every script', () => {
     for (const script of [coldStart, idleLoop, pullAway]) {
