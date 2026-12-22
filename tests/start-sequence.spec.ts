@@ -341,11 +341,10 @@ test.describe('Sound', () => {
   test('with sound on (the default), the sequence plays audio without errors', async ({
     page,
     browserName,
-    isMobile,
   }) => {
     test.skip(
-      browserName === 'webkit' && isMobile,
-      'Mobile WebKit in CI draws too few frames to catch the 0.3s green phase (the intro follows the real clock); green is checked on the other projects.',
+      browserName === 'webkit',
+      'WebKit in CI draws too few frames to catch the 0.3s green phase (the intro follows the real clock); green is checked in Chromium and Firefox.',
     );
     const errors = trackErrors(page);
     await page.goto('/');

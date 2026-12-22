@@ -285,8 +285,8 @@ workflow.
      current section" is flaky then). The triggers seem to measure while sections reveal.
 3. Two sound tests skipped after the first Linux CI run (22 Dec 2026), with reasons:
    - **Green lights on slow devices.** With GSAP lag smoothing off, a device drawing a few
-     frames a second can jump past the 0.3s green phase, so mobile WebKit in CI never saw
-     it ("with sound on (the default)..." now skips there). Fix idea: `addPause` at the
+     frames a second can jump past the 0.3s green phase, so WebKit in CI (desktop and
+     mobile) never saw it ("with sound on (the default)..." now skips on WebKit). Fix idea: `addPause` at the
      green point in the intro timeline (`intro-controller.ts`), resumed after two frames,
      so green is always painted. Then drop the skip.
    - **Soundtrack in Firefox on Linux CI** schedules too few notes ("the soundtrack keeps
